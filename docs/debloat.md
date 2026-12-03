@@ -6,7 +6,7 @@ Each item has one of four marks:
 | Mark | Meaning |
 |---|---|
 | **Yes** | Done by default. Safe, and nobody needs it. |
-| **Ask** | You are asked Y/N first. The answer defaults to No. Useful to some people. |
+| **Ask** | Ask items are shown in one numbered list; type the numbers you want, A for all, or press Enter to keep everything. Useful to some people. |
 | **No** | Not done. Too risky, not bloat, or can't be done reliably by a script. |
 | **Never** | Protected. The script refuses to touch it. |
 
@@ -58,7 +58,7 @@ Useful apps are never removed: Calculator, Notepad, Paint, Photos, Snipping Tool
 | Power Automate | Microsoft.PowerAutomateDesktop | Ask | Some automate tasks with it |
 | PC Manager | Microsoft.MicrosoftPCManager | Ask | Duplicates built-in tools |
 | OneDrive | winget Microsoft.OneDrive | Ask | Needed if you sync files |
-| Xbox apps | Microsoft.GamingApp, .XboxApp, .XboxGamingOverlay, .XboxGameOverlay, .XboxSpeechToTextOverlay, .Xbox.TCUI | Ask ("Do you play PC games?" No = remove) | Games need them |
+| Xbox apps | Microsoft.GamingApp, .XboxApp, .XboxGamingOverlay, .XboxGameOverlay, .XboxSpeechToTextOverlay, .Xbox.TCUI | Ask (only if you do not play PC games) | Games need them |
 | Xbox Identity Provider, Gaming Services | Microsoft.XboxIdentityProvider, Microsoft.GamingServices | No | Many games break without them |
 | Microsoft Edge | Microsoft.Edge | Ask, with a warning | Windows only allows it in Europe (EEA). Elsewhere uninstall fails or Windows puts it back. If removal fails, the script says so and moves on |
 | Edge WebView2 Runtime | Microsoft.EdgeWebView2Runtime | Never | Many apps need it, including Teams, Office and Tauri apps |
@@ -87,15 +87,25 @@ The script only offers OEM apps on a fixed list of promo names. It never removes
 
 All **Yes**. They change only your user's settings and can be undone.
 
-- Start menu: ads, recommended apps, suggestions, account nags, suggested pinned apps
+- Start menu: ads, recommended apps, suggestions, account nags, suggested pinned apps, recently added apps, recommended files, account notifications, website recommendations (optional, see below)
 - Windows installing "suggested" or sponsored apps on its own
-- Lock screen: ads, tips, fun facts. Spotlight wallpaper itself stays
+- Lock screen: ads, tips, fun facts and widgets. Spotlight wallpaper itself stays
+- Desktop: Windows Spotlight icons and tips
 - Settings home page promotions, Welcome screen after updates, "Finish setting up your device"
 - Tips and suggestion notifications
+- Microsoft Store promo notifications
+- "Get the latest updates as soon as available" preview update offers (optional)
 - File Explorer: OneDrive and Microsoft 365 ads
-- Search: Bing web results, search highlights and the search box's Copilot
+- Search: Bing web results, search highlights, cloud content search (Microsoft account and work or school) and device search history, and the search box's Copilot
 - Widgets news feed and the taskbar Widgets button
 - Edge promo notifications, set by Edge policy. Edge then shows "managed by your organization". That is normal for a policy setting
+
+Left on (No):
+
+| Item | Mark | Why |
+|---|---|---|
+| Device usage categories | No | No reliable setting. Change it in Settings > Personalization > Device usage |
+| Store search suggestions | No | Set in Settings > Privacy > Search |
 
 ### Data collection
 
@@ -108,9 +118,12 @@ All **Yes**. They change only your user's settings and can be undone.
 | App launch tracking (for Start suggestions) | Yes |
 | Activity history | Yes |
 | Typing and inking personalization data | Yes |
+| Websites see your language list | Yes |
+| Cloud content search (Microsoft account, work or school) | Yes |
+| Device search history | Yes |
 | Online speech recognition | Ask (voice typing needs it) |
-| Location | No (you set it per app in Settings) |
-| Cloud clipboard | No (off by default already) |
+| Location and Geolocation service | No (you set it per app in Settings) |
+| Cloud clipboard (sync across devices) | Yes |
 
 ### AI features
 
@@ -131,10 +144,61 @@ All **Yes**. They change only your user's settings and can be undone.
 | Copilot starting with Windows | Yes |
 | Xbox background game recording (Game DVR) | Yes |
 | Delivery Optimization sharing updates with PCs on the internet (local network sharing stays) | Yes |
+| Malicious Software Removal Tool offered through Windows Update | Yes (kept on; tiny11 blocks it, so this puts it back) |
 | OneDrive, Phone Link starting with Windows | Same answer as their Ask rows above |
+| Remote Desktop and Remote Assistance | Ask (only needed if someone connects to this PC) |
+| Nearby Sharing and cross-device features | Ask (Phone Link and nearby sharing need them) |
+| Store apps running in the background | Ask (apps such as WhatsApp then notify only while open) |
+| Windows Backup syncing your settings to your Microsoft account | Ask |
+| AutoPlay for USB drives and discs | Ask |
+| Sharing updates with PCs on your local network | Ask (off means updates come only from Microsoft) |
 | Printer, Bluetooth, Fax, Wireless display, Touch keyboard services | No (breaks hardware later, small gain) |
-| Optional Windows features (Hyper-V, WSL, Sandbox) | No (developers need them) |
+| Optional Windows features (Hyper-V, WSL, Sandbox) | Never. Protected: the script refuses to touch them |
 | Transparency, animations | No (looks, not bloat) |
+
+### Services
+
+Only services that are present are changed. Each service is shown by name when found.
+
+| Service | Mark | Why |
+|---|---|---|
+| Retail Demo Service | Yes | Demo mode for store displays |
+| Remote Registry | Yes | Lets other PCs edit this PC's registry over the network |
+| Xbox services (XblAuthManager, XblGameSave, XboxNetApiSvc, XboxGipSvc) | Ask (picked with the Xbox item) | Games need them |
+| Maps Broker (MapsBroker) | Ask (picked with the Maps item) | Downloaded Maps Manager |
+| Fax | Ask (picked with the Fax item) | Fax service |
+| Connected User Experiences and Telemetry | No | Diagnostic data is already set to Required. Stopping it can break update and diagnostic reports |
+| Connected Devices Platform | No | Used by timeline and cross-device features. Use the Nearby Sharing question instead |
+| Windows Error Reporting | No | Needed to report crashes to Microsoft. Diagnostic data is already limited |
+| Device Management Push Messaging services | No | Used by device management and some apps. Diagnostic data is already set to Required |
+| Geolocation service | No | Set location per app in Settings |
+
+### Optional Windows features
+
+The script reads each feature first. Only features that are on are listed.
+
+| Feature | Mark | Why |
+|---|---|---|
+| Recall | Ask | Copilot+ PCs only. Removes the feature, not only the setting |
+| IIS web server, Legacy Components, DirectPlay, Work Folders client, XPS services, Internet Printing client | Ask (listed by name when found) | Old features. Developers may use IIS |
+| Windows Fax and Scan | Ask | Also stops the Fax service |
+| Windows Media Player Legacy | Ask | The new Media Player stays |
+| Steps Recorder | Ask | Screen recording tool |
+| Windows Hello Face | Ask | Needed for face sign-in |
+| Hyper-V, Virtual Machine Platform, WSL, Hypervisor Platform, Containers, .NET 3.5, Windows Defender, Print to PDF, PowerShell 2, language, font and OCR packs | Never | Developers, security and basic printing need them. The script refuses to touch them |
+
+### Storage and system
+
+| Item | Mark | Why |
+|---|---|---|
+| Hibernation and hiberfil.sys (also turns off Fast Startup) | Ask | Frees a file about the size of your RAM. Fast Startup is lost, so boot is a little slower |
+| Previous Windows installation (Windows.old) | Ask | Often many GB after an upgrade. You can no longer go back to the old Windows |
+| Reserved storage | Ask (picking it turns it back on) | tiny11 turns it off. Windows keeps about 7 GB for safer updates |
+| Unused language, handwriting and speech packs | No | The kit cannot know which languages you use |
+| Thumbnail cache | No | Rebuilt slowly, small gain |
+| Device encryption | No | Turn it on in Settings > Privacy & security > Device encryption. Needs supported hardware |
+
+Clean (see the README) also empties the DirectX shader cache and temporary internet files, and runs the component store cleanup. `debloat --undo` puts back services, optional features, Windows capabilities and hibernation. It cannot bring back a deleted Windows.old or the reserved storage setting.
 
 ### Never touched on Windows
 
@@ -167,7 +231,7 @@ Linux ships much less bloat. Bundled apps such as LibreOffice, Thunderbird and m
 ## Not covered
 
 - **macOS, BSD, ChromeOS, Android:** the kit supports Windows and Linux only.
-- **Profiles** (Gaming, Privacy, Minimal and so on): instead, the "Ask" questions cover these cases. For example, answering "Do you play PC games?" with Yes keeps Xbox.
+- **Profiles** (Gaming, Privacy, Minimal and so on): instead, the "Ask" questions cover these cases. For example, if you play PC games, do not pick the Xbox item.
 - **Kernel tuning:** not debloating.
 
 ## Sources
