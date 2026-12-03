@@ -33,7 +33,7 @@ exit /b
 :admin_ok
 
 echo.
-echo [1/6] Measuring free space and stopping Windows Update services...
+echo [1/7] Measuring free space and stopping Windows Update services...
 set "FREE_BEFORE="
 for /f "usebackq" %%A in (`powershell -NoProfile -Command "[math]::Floor((Get-PSDrive -Name '%SystemDrive:~0,1%').Free / 1MB)"`) do set "FREE_BEFORE=%%A"
 if defined DRYRUN echo   [dry run] would stop service wuauserv
@@ -42,7 +42,7 @@ if defined DRYRUN echo   [dry run] would stop service bits
 if not defined DRYRUN net stop bits >nul 2>&1
 
 echo.
-echo [2/6] Temp files and caches...
+echo [2/7] Temp files and caches...
 echo   Your temp files...
 call :EmptyFolder "%TEMP%"
 echo   Windows temp files...
@@ -54,28 +54,37 @@ call :EmptyFolder "%ProgramData%\Microsoft\Windows\WER\ReportArchive"
 call :EmptyFolder "%ProgramData%\Microsoft\Windows\WER\ReportQueue"
 echo   App crash dumps...
 call :EmptyFolder "%LOCALAPPDATA%\CrashDumps"
+echo   DirectX shader cache...
+call :EmptyFolder "%LOCALAPPDATA%\D3DSCache"
+echo   Temporary internet files...
+call :EmptyFolder "%LOCALAPPDATA%\Microsoft\Windows\INetCache"
 if defined DRYRUN echo   [dry run] would start service bits
 if not defined DRYRUN net start bits >nul 2>&1
 if defined DRYRUN echo   [dry run] would start service wuauserv
 if not defined DRYRUN net start wuauserv >nul 2>&1
 
 echo.
-echo [3/6] Delivery Optimization cache...
+echo [3/7] Delivery Optimization cache...
 if defined DRYRUN echo   [dry run] would clear the Delivery Optimization cache
 if not defined DRYRUN powershell -NoProfile -ExecutionPolicy Bypass -Command "if (Get-Command Delete-DeliveryOptimizationCache -ErrorAction SilentlyContinue) { Delete-DeliveryOptimizationCache -Force -ErrorAction SilentlyContinue }"
 
 echo.
-echo [4/6] Old Windows log files, older than 7 days...
+echo [4/7] Windows Update cleanup (component store)...
+if defined DRYRUN echo   [dry run] would run Dism StartComponentCleanup without ResetBase
+if not defined DRYRUN Dism.exe /Online /Cleanup-Image /StartComponentCleanup /Quiet >nul 2>&1
+
+echo.
+echo [5/7] Old Windows log files, older than 7 days...
 if defined DRYRUN echo   [dry run] would delete log files older than 7 days in %SystemRoot%\Logs
 if not defined DRYRUN forfiles /p "%SystemRoot%\Logs" /s /m * /d -7 /c "cmd /c if @isdir==FALSE del /f /q @path" >nul 2>&1
 
 echo.
-echo [5/6] Recycle Bin...
+echo [6/7] Recycle Bin...
 if defined DRYRUN echo   [dry run] would empty the Recycle Bin
 if not defined DRYRUN powershell -NoProfile -ExecutionPolicy Bypass -Command "Clear-RecycleBin -Force -ErrorAction SilentlyContinue"
 
 echo.
-echo [6/6] Measuring free space after cleanup...
+echo [7/7] Measuring free space after cleanup...
 set "FREE_AFTER="
 for /f "usebackq" %%A in (`powershell -NoProfile -Command "[math]::Floor((Get-PSDrive -Name '%SystemDrive:~0,1%').Free / 1MB)"`) do set "FREE_AFTER=%%A"
 set "FREED="

@@ -178,3 +178,21 @@ test('debloat never list protects the required system apps',()=>{
     assert.ok(debloatWin.never.includes(name),name);
   }
 });
+
+test('debloat ask groups are well formed, ids are unique and no offered feature is protected',()=>{
+  const askGroups=debloatWin.askGroups;
+  for(const g of askGroups) {
+    assert.ok(g.id&&g.question,'ask group missing id or question: '+g.id);
+    assert.ok(typeof g.label==='string'&&g.label.length>0&&g.label.length<=80,'ask group needs a label of 1-80 chars: '+g.id);
+    assert.equal(g.removeWhen,'yes','removeWhen must be yes (picking an item removes it): '+g.id);
+  }
+  const ids=[...debloatWin.settings,...askGroups,...(debloatWin.services||[])].map(x=>x.id);
+  assert.equal(new Set(ids).size,ids.length,'duplicate id across settings, askGroups and services');
+  const neverFeatureMatches = name => (debloatWin.neverFeatures||[]).some(p=>wildcardLike(name,p));
+  for(const g of askGroups) {
+    // Capability entries are wildcards, so compare their fixed part with the protected patterns.
+    for(const f of [...(g.features||[]),...(g.capabilities||[])]) {
+      assert.ok(!neverFeatureMatches(coreOf(f)),g.id+': protected feature offered: '+f);
+    }
+  }
+});

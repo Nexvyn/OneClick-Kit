@@ -35,7 +35,7 @@ For scripts and scheduled runs, the command-line forms are:
 | Apply cleanup | `windows\oneclick.bat clean --apply` (elevated terminal) | `bash linux/oneclick.sh clean --apply` |
 | Update only | `windows\oneclick.bat update --apply` | `bash linux/oneclick.sh update --apply` |
 
-The `all` operation installs the approved profile, debloats, configures shared caches, updates managed software and cleans. Clean also empties temp files, old logs, crash reports and the Recycle Bin (Windows) or Trash (Linux); it never touches browser profiles or personal files. Download caches are tidied only by the clean operation. Run from a checked-out repository. Project cache commands require Node.js. On Windows, update, debloat, clean and all operations need an elevated terminal to apply (the menu asks for it). No restart is initiated by the unified launcher.
+The `all` operation installs the approved profile, debloats, configures shared caches, updates managed software and cleans. Clean also empties temp files, old logs, crash reports, the DirectX shader cache, temporary internet files and the Recycle Bin (Windows) or Trash (Linux), and on Windows runs the Windows Update component store cleanup; it never touches browser profiles or personal files. Download caches are tidied only by the clean operation. Run from a checked-out repository. Project cache commands require Node.js. On Windows, update, debloat, clean and all operations need an elevated terminal to apply (the menu asks for it). No restart is initiated by the unified launcher.
 
 **Fresh-machine handling:** on Windows, the launcher re-registers App Installer when winget is missing and stops with a clear message if it is still unavailable. winget installs accept source and package agreements up front, so nothing waits at a hidden prompt. The Windows Store python stub is ignored when checking for Python. Edge (Windows) and Firefox (Ubuntu, Fedora) are usually preinstalled and are shown as already installed. On Linux, the Node.js bootstrap and the installer refresh apt package lists first, and Flatpak with the Flathub remote is installed when it is missing. Node.js is bootstrapped through a supported package manager; otherwise install it from its official source.
 
@@ -116,11 +116,13 @@ Coverage depends on installed package managers and supported devices; independen
 The debloat operation removes preinstalled junk apps (Clipchamp, News, Solitaire, Skype and similar), preinstalled promo games and ads, and turns off ads, suggestions, tracking and background settings. Every item has one mark:
 
 - **Yes**: done by default.
-- **Ask**: you are asked Y/N first. The default is to keep the item.
+- **Ask**: Ask items are shown in one numbered list; type the numbers you want, A for all, or press Enter to keep everything.
 - **No**: not done (too risky, not bloat, or cannot be done reliably).
 - **Never**: protected. The script refuses to touch it (Edge WebView2, Store, Calculator, Paint, Photos, GPU and PC-maker control software and similar).
 
 Preview with `windows\oneclick.bat debloat` or `bash linux/oneclick.sh debloat`. On Windows, applying creates a System Restore point (if System Protection is on), saves the old value of every setting it changes to `%LOCALAPPDATA%\OneClickKit\debloat-backup-<date>.json`, and writes a log next to it. To put the settings back, run `windows\debloat\debloat.bat /undo`; removed Store apps come back from the Microsoft Store. Linux runs the separate script `linux/debloat/debloat_linux.sh` (`--auto` keeps every Ask item, `--dry-run` changes nothing).
+
+On Windows it also turns off the Retail Demo and Remote Registry services, offers to disable more services and old optional features (Remote Desktop, Fax, Recall, Media Player Legacy), and offers to turn off hibernation, delete Windows.old and turn reserved storage back on.
 
 The full list, with package names and marks, is in [docs/debloat.md](docs/debloat.md). The data file is [profiles/debloat.json](profiles/debloat.json).
 
