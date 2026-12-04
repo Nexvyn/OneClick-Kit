@@ -3,7 +3,9 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import readline from 'node:readline/promises';
 import { ensureAptUpdated, ensureFlatpak } from './linux-setup.mjs';
+import { applyToggle, formatList } from './pick-list.mjs';
 
 const {tools} = JSON.parse(readFileSync(new URL('../profiles/development.json', import.meta.url), 'utf8'));
 const winget = {
@@ -56,8 +58,49 @@ const npmRun = (args,quiet=false) => win
 const managers = [['apt-get',apt],['dnf',dnf],['pacman',pacman],['zypper',zypper]];
 const manager = win?null:managers.find(([cmd])=>has(cmd));
 const priority = ['git','nodejs','python','jdk','rustup','vs-build-tools','windows-sdk','webview2'];
-const selected = tools.filter(t=>!ids.length||ids.includes(t.id)).sort((a,b)=>
+let selected = tools.filter(t=>!ids.length||ids.includes(t.id)).sort((a,b)=>
   (priority.includes(a.id)?priority.indexOf(a.id):99)-(priority.includes(b.id)?priority.indexOf(b.id):99));
+// ONECLICK_TOOLS (scripts) or an interactive numbered list picks the tools for Install (--apply --all).
+function fromEnv(value) {
+  const raw = value.trim();
+  if (raw.toLowerCase() === 'all') return selected;
+  const wanted = new Set();
+  for (const id of raw.split(/[\s,]+/).filter(Boolean)) {
+    if (tools.some(t=>t.id===id)) wanted.add(id);
+    else console.warn('Ignored unknown tool ID in ONECLICK_TOOLS: '+id);
+  }
+  return selected.filter(t=>wanted.has(t.id));
+}
+async function chooseInteractively(list) {
+  const rl = readline.createInterface({input:process.stdin,output:process.stdout});
+  let states = list.map(()=>true);
+  try {
+    console.log('Developer tools: [x] = will be installed.');
+    console.log(formatList(list,states));
+    for(;;) {
+      const answer = await rl.question('Type numbers to switch tools on or off (for example 3 7 10-12), A = all on, N = all off, Enter = go with the list as shown: ');
+      const toggled = applyToggle(states,answer);
+      if(toggled.error!==null) { console.log('  Not understood: '+toggled.error+'. Try again.'); continue; }
+      states = toggled.states;
+      if(!toggled.done) { console.log(formatList(list,states)); continue; }
+      const on = list.filter((_,i)=>states[i]);
+      if(!on.length) { console.log('No developer tools selected. Nothing was installed.'); return []; }
+      console.log('Will install '+on.length+' of '+list.length+' tools.');
+      let back = false;
+      while(!back) {
+        const go = (await rl.question('Go ahead? [Y/n] ')).trim().toLowerCase();
+        if(go===''||go==='y'||go==='yes') return on;
+        if(go==='n'||go==='no') back = true;
+      }
+      console.log(formatList(list,states));
+    }
+  } finally { rl.close(); }
+}
+if(apply&&all) {
+  const envTools = process.env.ONECLICK_TOOLS;
+  if(envTools!==undefined&&envTools.trim()!=='') selected = fromEnv(envTools);
+  else if(process.stdin.isTTY) selected = await chooseInteractively(selected);
+}
 const result = {installed:[],existing:[],deferred:[],failed:[]};
 function report(t,status,detail) { result[status].push(t.name); console.log(t.name+': '+detail); }
 function native(t) {
@@ -166,7 +209,8 @@ for(const t of selected) {
   if(status) report(t,status,status==='failed'?'installation failed; see '+t.url:status);
   else report(t,'deferred','no supported automatic source on this machine; see '+t.url);
 }
-if(apply) {
+if(apply&&selected.length) {
   console.log('\nInstallation summary: '+JSON.stringify(result,null,2));
   if(result.failed.length) process.exitCode=1;
 }
+if(!apply) console.log('When you run Install, you choose the tools from a numbered list (all start ticked).');

@@ -282,7 +282,11 @@ function Get-GroupFindings($Group) {
   if ($Group.PSObject.Properties['winget'] -and (Get-WingetFound $Group)) { $winget = [string]$Group.winget }
   $runs = @()
   if ($Group.PSObject.Properties['startupPatterns']) {
-    $runs = @(Get-RunMatches 'HKCU' 'Software\Microsoft\Windows\CurrentVersion\Run' @($Group.startupPatterns))
+    $runHive = 'HKCU'
+    $runPath = 'Software\Microsoft\Windows\CurrentVersion\Run'
+    if ($Group.PSObject.Properties['startupHive']) { $runHive = [string]$Group.startupHive }
+    if ($Group.PSObject.Properties['startupPath']) { $runPath = [string]$Group.startupPath }
+    $runs = @(Get-RunMatches $runHive $runPath @($Group.startupPatterns) | Where-Object { -not (Test-Protected $_.Name) })
   }
   $settings = @()
   if ($Group.PSObject.Properties['settings']) {
@@ -556,14 +560,13 @@ function Get-GroupLabel($Group) {
   return [string]$Group.question
 }
 
-# Reads the owner's pick: numbers (1 4 7, 1,4, 3-5), A or all for every item, empty for none.
-# Returns the picked numbers, or $null when the input is not understood (the bad token is in $script:PickBadToken).
+# Reads numbers and ranges (1 4 7, 1,4, 3-5). Returns the numbers, or $null when a token is not understood
+# (the bad token is in $script:PickBadToken). Empty text gives an empty list.
 $script:PickBadToken = ''
 function ConvertFrom-PickInput([string]$Text, [int]$Count) {
   $script:PickBadToken = ''
   $text = $Text.Trim()
   if ($text -eq '') { return ,@() }
-  if ($text -match '^(a|all)$') { return ,@(1..$Count) }
   $picked = @()
   foreach ($token in @($text -split '[\s,]+')) {
     if ($token -eq '') { continue }
@@ -586,21 +589,83 @@ function ConvertFrom-PickInput([string]$Text, [int]$Count) {
   return ,@($picked | Sort-Object -Unique)
 }
 
-# Asks until the owner gives a pick they confirm, or keeps everything. Returns the picked numbers.
-function Read-OptionalPick($Groups) {
-  while ($true) {
-    $answer = Read-Host 'Type the numbers to remove or turn off (for example 1 4 7), A for all, or press Enter to keep everything'
-    $picked = ConvertFrom-PickInput $answer $Groups.Count
-    if ($null -eq $picked) {
-      Write-Log ('  Not understood: ' + $script:PickBadToken + '. Try again.')
-      continue
+# Applies one typed answer to the on/off list. A = all on, N = all off, numbers and ranges switch the
+# listed items. Returns the new states (bool array), or $null when the answer is not understood.
+function Invoke-ToggleInput([bool[]]$States, [string]$Text) {
+  $script:PickBadToken = ''
+  $count = $States.Length
+  $next = New-Object 'bool[]' $count
+  [Array]::Copy($States, $next, $count)
+  $text = $Text.Trim().ToLowerInvariant()
+  if ($text -eq 'a' -or $text -eq 'all') {
+    for ($i = 0; $i -lt $count; $i++) { $next[$i] = $true }
+    return ,$next
+  }
+  if ($text -eq 'n' -or $text -eq 'none') {
+    for ($i = 0; $i -lt $count; $i++) { $next[$i] = $false }
+    return ,$next
+  }
+  $numbers = ConvertFrom-PickInput $text $count
+  if ($null -eq $numbers) { return $null }
+  foreach ($num in @($numbers)) { $next[$num - 1] = -not $next[$num - 1] }
+  return ,$next
+}
+
+function Get-OnCount([bool[]]$States) {
+  $n = 0
+  foreach ($b in $States) { if ($b) { $n++ } }
+  return $n
+}
+
+$script:SectionOrder = @('Apps', 'Settings', 'Services', 'Startup', 'Windows features and storage')
+
+# True when a group has at least one entry in the named property.
+function Test-GroupHas($Group, [string]$Name) {
+  if (-not $Group.PSObject.Properties[$Name]) { return $false }
+  return (@($Group.$Name).Count -gt 0)
+}
+
+# Section for an Ask group: features/capabilities/actions, then apps, settings or services only.
+function Get-GroupSection($Group) {
+  if ((Test-GroupHas $Group 'features') -or (Test-GroupHas $Group 'capabilities') -or (Test-GroupHas $Group 'actions')) {
+    return 'Windows features and storage'
+  }
+  $hasApps = (Test-GroupHas $Group 'packages') -or [bool]$Group.PSObject.Properties['winget']
+  if ($hasApps) { return 'Apps' }
+  $hasSettings = Test-GroupHas $Group 'settings'
+  $hasServices = Test-GroupHas $Group 'services'
+  if ($hasServices -and -not $hasSettings) { return 'Services' }
+  if ($hasSettings) { return 'Settings' }
+  return 'Apps'
+}
+
+function New-ToggleItem([string]$Section, [bool]$DefaultOn, $Group) {
+  return [pscustomobject]@{ Label = (Get-GroupLabel $Group); Section = $Section; DefaultOn = $DefaultOn; Group = $Group }
+}
+
+# Prints the numbered list with section headings. [x] = will be done, [ ] = kept.
+function Show-ToggleList($Items, [bool[]]$States, $Findings) {
+  Write-Log ''
+  Write-Log '== Choose what to remove or turn off =='
+  Write-Log '[x] = will be done.  [ ] = kept.'
+  $count = @($Items).Count
+  $width = ([string]$count).Length
+  $indent = ' ' * (8 + $width)
+  $section = ''
+  for ($i = 0; $i -lt $count; $i++) {
+    $item = $Items[$i]
+    if ($item.Section -ne $section) {
+      $section = [string]$item.Section
+      Write-Log ''
+      Write-Log $section
     }
-    if ($picked.Count -eq 0) { return ,@() }
-    Write-Log '  You picked:'
-    foreach ($n in $picked) { Write-Log ('    ' + (Get-GroupLabel $Groups[$n - 1])) }
-    $confirm = Read-Host 'Is this right? [Y/n]'
-    if ($confirm.Trim() -match '^(n|no)$') { continue }
-    return ,$picked
+    $mark = '[ ]'
+    if ($States[$i]) { $mark = '[x]' }
+    $num = ([string]($i + 1)).PadLeft($width)
+    Write-Log ('  ' + $num + '. ' + $mark + ' ' + $item.Label)
+    $prefix = 'found: '
+    if ($item.Section -eq 'Settings') { $prefix = 'will set: ' }
+    Write-Log ($indent + $prefix + (Get-FoundNames $Findings[$i]))
   }
 }
 
@@ -638,7 +703,7 @@ if ($DryRun) {
 
 Get-AppxLists
 
-# Selected apps and promo items.
+# Every change the script knows about, as one list. Yes items start on, Ask items start off.
 $removeTargets = New-Object System.Collections.ArrayList
 $settingsToApply = New-Object System.Collections.ArrayList
 $runToRemove = New-Object System.Collections.ArrayList
@@ -648,63 +713,41 @@ $featuresToDisable = New-Object System.Collections.ArrayList
 $capsToRemove = New-Object System.Collections.ArrayList
 $actionsToRun = New-Object System.Collections.ArrayList
 
-Write-Log ''
-Write-Log '== Apps =='
-foreach ($app in $script:Cfg.apps) {
+$items = New-Object System.Collections.ArrayList
+foreach ($app in @($script:Cfg.apps)) {
   if ($app.mark -ne 'yes') { continue }
-  foreach ($t in (Get-Targets @($app.packages))) {
-    if (Test-Protected $t.Name) { Write-Log ('  protected: ' + $t.Name); $script:Skipped++; continue }
-    $removeTargets.Add($t) | Out-Null
-    $pkg = $t.Full; if (-not $pkg) { $pkg = $t.Prov }
-    if ($DryRun) { Write-Log ('[dry run] would remove ' + $t.Name + ' (' + $pkg + ')') }
-  }
+  $group = [pscustomobject]@{ id = $app.id; label = $app.name; packages = @($app.packages) }
+  [void]$items.Add((New-ToggleItem 'Apps' $true $group))
 }
-
-Write-Log ''
-Write-Log '== Promo apps =='
-foreach ($promo in $script:Cfg.promo) {
+foreach ($promo in @($script:Cfg.promo)) {
   if ($promo.mark -ne 'yes') { continue }
-  foreach ($t in (Get-Targets @($promo.patterns))) {
-    if (Test-Protected $t.Name) { Write-Log ('  protected: ' + $t.Name); $script:Skipped++; continue }
-    $removeTargets.Add($t) | Out-Null
-    $pkg = $t.Full; if (-not $pkg) { $pkg = $t.Prov }
-    if ($DryRun) { Write-Log ('[dry run] would remove ' + $t.Name + ' (' + $pkg + ')') }
+  $group = [pscustomobject]@{ id = ('promo-' + $promo.name); label = $promo.name; packages = @($promo.patterns) }
+  [void]$items.Add((New-ToggleItem 'Apps' $true $group))
+}
+foreach ($settingGroup in @($script:Cfg.settingGroups)) {
+  $groupSettings = @($script:Cfg.settings | Where-Object { $_.mark -eq 'yes' -and $_.group -eq $settingGroup.id })
+  if ($groupSettings.Count -eq 0) { continue }
+  $group = [pscustomobject]@{ id = $settingGroup.id; label = $settingGroup.label; settings = $groupSettings }
+  [void]$items.Add((New-ToggleItem 'Settings' $true $group))
+}
+foreach ($svc in @($script:Cfg.services)) {
+  if ($svc.mark -ne 'yes') { continue }
+  $group = [pscustomobject]@{ id = $svc.id; label = $svc.name; services = @($svc) }
+  [void]$items.Add((New-ToggleItem 'Services' $true $group))
+}
+foreach ($start in @($script:Cfg.startup)) {
+  if ($start.mark -ne 'yes') { continue }
+  $group = [pscustomobject]@{
+    id = $start.id; label = $start.name; startupPatterns = @($start.patterns)
+    startupHive = [string]$start.hive; startupPath = [string]$start.path
   }
+  [void]$items.Add((New-ToggleItem 'Startup' $true $group))
 }
 
-Write-Log ''
-Write-Log '== Settings =='
-foreach ($s in $script:Cfg.settings) {
-  if ($s.mark -ne 'yes') { continue }
-  $st = Get-ValueState $s.hive $s.path $s.value
-  if (Test-SettingDone $s $st) { continue }
-  $settingsToApply.Add($s) | Out-Null
-  if ($DryRun) { Write-Log ('[dry run] would set ' + $s.name + ' (' + $s.hive + '\' + $s.path + ' ' + $s.value + ' = ' + $s.data + ')') }
-}
-
-Write-Log ''
-Write-Log '== Services =='
-foreach ($svc in (Get-ServiceFindings $script:Cfg.services)) {
-  $servicesToDisable.Add($svc) | Out-Null
-  if ($DryRun) { Write-Log ('[dry run] would disable service ' + $svc.Name + ' (' + $svc.Service + ', now ' + $svc.Old + ')') }
-}
-
-Write-Log ''
-Write-Log '== Startup =='
-foreach ($item in $script:Cfg.startup) {
-  if ($item.mark -ne 'yes') { continue }
-  foreach ($r in (Get-RunMatches $item.hive $item.path @($item.patterns))) {
-    if (Test-Protected $r.Name) { Write-Log ('  protected: ' + $r.Name); $script:Skipped++; continue }
-    $runToRemove.Add($r) | Out-Null
-    if ($DryRun) { Write-Log ('[dry run] would remove startup value ' + $r.Name + ' (' + $r.Hive + ' Run)') }
-  }
-}
-
-# Optional groups: one numbered list. Nothing is removed unless the owner picks it.
-$askGroups = @()
-foreach ($g in $script:Cfg.askGroups) { $askGroups += $g }
+# Ask groups, plus the PC maker promo apps as one Ask group.
 $oemPatterns = @()
-foreach ($o in $script:Cfg.oemPromo) { $oemPatterns += $o.patterns }
+foreach ($o in @($script:Cfg.oemPromo)) { $oemPatterns += @($o.patterns) }
+$askGroups = @($script:Cfg.askGroups)
 $askGroups += [pscustomobject]@{
   id = 'oem-promo'
   label = 'PC maker welcome and promo apps'
@@ -712,66 +755,84 @@ $askGroups += [pscustomobject]@{
   removeWhen = 'yes'
   packages = $oemPatterns
 }
-
-Write-Log ''
-Write-Log '== Optional: you choose these =='
-$optionalGroups = @()
-$optionalFindings = @()
 foreach ($g in $askGroups) {
-  $findings = Get-GroupFindings $g
   if ($g.PSObject.Properties['features']) {
     foreach ($name in @($g.features)) { if (Test-ProtectedFeature $name) { Write-Log ('  protected: ' + $name) } }
   }
-  if (-not (Test-FindingsAny $findings)) { continue }
-  $optionalGroups += $g
-  $optionalFindings += $findings
+  [void]$items.Add((New-ToggleItem (Get-GroupSection $g) $false $g))
 }
 
-$optionalCount = $optionalGroups.Count
-$chosenGroups = @()
-if ($optionalCount -eq 0) {
-  Write-Log '  Nothing optional found.'
-} else {
-  $width = ([string]$optionalCount).Length
-  $indent = ' ' * (5 + $width)
-  for ($i = 0; $i -lt $optionalCount; $i++) {
-    $num = ([string]($i + 1)).PadLeft($width)
-    Write-Log ('   ' + $num + '. ' + (Get-GroupLabel $optionalGroups[$i]))
-    Write-Log ($indent + 'found: ' + (Get-FoundNames $optionalFindings[$i]))
-  }
-  if ($DryRun) {
-    Write-Log '  When you run it, you type the numbers you want (for example 1 4 7), A for all, or Enter to keep everything.'
-  } elseif (-not (Test-Interactive)) {
-    Write-Log '  kept all optional items (no console to ask)'
-  } else {
-    $picks = Read-OptionalPick $optionalGroups
-    if (@($picks).Count -eq 0) {
-      Write-Log '  kept all optional items'
-    } else {
-      for ($i = 0; $i -lt $optionalCount; $i++) {
-        $label = Get-GroupLabel $optionalGroups[$i]
-        if ($picks -contains ($i + 1)) {
-          $chosenGroups += $optionalGroups[$i]
-          Write-Log ('  picked: ' + $label)
-        } else {
-          Write-Log ('  kept: ' + $label)
-        }
-      }
+# Order: section by section, default-on items first.
+$ordered = @()
+foreach ($section in $script:SectionOrder) {
+  foreach ($wantOn in @($true, $false)) {
+    foreach ($item in $items) {
+      if ($item.Section -eq $section -and $item.DefaultOn -eq $wantOn) { $ordered += $item }
     }
   }
 }
 
-# Real run: a choice from Ask groups is added to the plan.
+# Only items that are found or still need a change are listed.
+$shown = @()
+$shownFindings = @()
+foreach ($item in $ordered) {
+  $findings = Get-GroupFindings $item.Group
+  if (-not (Test-FindingsAny $findings)) { continue }
+  $shown += $item
+  $shownFindings += $findings
+}
+$shownCount = @($shown).Count
+
+$on = New-Object 'bool[]' $shownCount
+for ($i = 0; $i -lt $shownCount; $i++) { $on[$i] = [bool]$shown[$i].DefaultOn }
+
+if ($shownCount -eq 0) {
+  Write-Log ''
+  Write-Log '  Nothing to choose: nothing was found.'
+} else {
+  Show-ToggleList $shown $on $shownFindings
+  if ($DryRun) {
+    Write-Log '  When you run it, you switch items on or off by number, then press Enter.'
+  } elseif (-not (Test-Interactive)) {
+    Write-Log '  Using the default choices (no console to ask).'
+    Write-Log ('Will do ' + (Get-OnCount $on) + ' of ' + $shownCount + ' items.')
+  } else {
+    while ($true) {
+      $answer = ([string](Read-Host 'Type numbers to switch items on or off (for example 3 7 10-12), A = all on, N = all off, Enter = go with the list as shown')).Trim()
+      if ($answer -eq '') {
+        $doing = Get-OnCount $on
+        if ($doing -eq 0) {
+          Write-Log '  Nothing picked. Nothing will be changed.'
+          break
+        }
+        Write-Log ('Will do ' + $doing + ' of ' + $shownCount + ' items.')
+        $go = ([string](Read-Host 'Go ahead? [Y/n]')).Trim()
+        if ($go -match '^(n|no)$') { continue }
+        break
+      }
+      $next = Invoke-ToggleInput $on $answer
+      if ($null -eq $next) {
+        Write-Log ('  Not understood: ' + $script:PickBadToken + '. Try again.')
+        continue
+      }
+      $on = $next
+      Show-ToggleList $shown $on $shownFindings
+    }
+  }
+}
+
+# Real run: fill the apply lists from the items that are on.
 if ($DryRun) {
   Write-Log ''
   Write-Log 'Dry run complete. Nothing was changed.'
   exit 0
 }
 
-foreach ($g in $chosenGroups) {
-  $findings = Get-GroupFindings $g
+for ($i = 0; $i -lt $shownCount; $i++) {
+  if (-not $on[$i]) { continue }
+  $findings = $shownFindings[$i]
   foreach ($t in $findings.Targets) { $removeTargets.Add($t) | Out-Null }
-  if ($findings.Winget) { $wingetGroups.Add($g) | Out-Null }
+  if ($findings.Winget) { $wingetGroups.Add($shown[$i].Group) | Out-Null }
   foreach ($r in $findings.Runs) { $runToRemove.Add($r) | Out-Null }
   foreach ($s in $findings.Settings) { $settingsToApply.Add($s) | Out-Null }
   foreach ($x in $findings.Services) { $servicesToDisable.Add($x) | Out-Null }
@@ -779,7 +840,6 @@ foreach ($g in $chosenGroups) {
   foreach ($c in $findings.Capabilities) { $capsToRemove.Add($c) | Out-Null }
   foreach ($a in $findings.Actions) { $actionsToRun.Add($a) | Out-Null }
 }
-# Ask-group settings that are not chosen are not in $settingsToApply.
 
 # Backup every value that will change, before any change.
 $backupRows = New-Object System.Collections.ArrayList

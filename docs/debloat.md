@@ -5,10 +5,12 @@ Each item has one of four marks:
 
 | Mark | Meaning |
 |---|---|
-| **Yes** | Done by default. Safe, and nobody needs it. |
-| **Ask** | Ask items are shown in one numbered list; type the numbers you want, A for all, or press Enter to keep everything. Useful to some people. |
+| **Yes** | Starts ticked `[x]`: done by default. Safe, and nobody needs it. |
+| **Ask** | Starts unticked `[ ]`: kept by default. Useful to some people. |
 | **No** | Not done. Too risky, not bloat, or can't be done reliably by a script. |
 | **Never** | Protected. The script refuses to touch it. |
+
+The script shows every Yes and Ask item it finds in one numbered list, with the starting ticks. Type numbers to switch items on or off (for example `3 7 10-12`), `A` to switch all on, `N` to switch all off, or press Enter to go with the list as shown. Scripts and unattended runs (`-Auto` on Windows, `--auto` on Linux) use the starting ticks and ask nothing.
 
 Before any change on Windows, the script:
 
