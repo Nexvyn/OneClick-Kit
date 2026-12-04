@@ -2,7 +2,7 @@
 
 Everything the **Install** operation can install, generated from `profiles/development.json` and `tools/browsers.mjs` and the installer routes in `tools/install-development.mjs`. The installer never adds other standalone applications.
 
-Preview with `windows/oneclick.bat install` or `bash linux/oneclick.sh install`. Install with `--apply`. Each item is tried in this order: the first route that exists on the machine wins. Items with no route are reported with their official link.
+Preview with `windows/oneclick.bat install` or `bash linux/oneclick.sh install`. Install with `--apply`. When Install runs in a terminal it lists the developer tools with all of them ticked, and you switch off the ones you don't want by number. Scripts can skip the list with `ONECLICK_TOOLS`: `all`, or comma or space separated tool IDs (for example `ONECLICK_TOOLS=git,nodejs,vlc`); unknown IDs are ignored with a warning (if none are left, nothing is installed). A blank value counts as not set. Each item is tried in this order: the first route that exists on the machine wins. Items with no route are reported with their official link.
 
 ## Browsers (you choose)
 

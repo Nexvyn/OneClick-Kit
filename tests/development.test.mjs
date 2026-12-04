@@ -196,3 +196,13 @@ test('debloat ask groups are well formed, ids are unique and no offered feature 
     }
   }
 });
+
+test('debloat setting groups: every windows setting has a group that exists, and group ids are unique',()=>{
+  const groupIds=(debloatWin.settingGroups||[]).map(g=>g.id);
+  assert.ok(groupIds.length>0,'windows.settingGroups is missing or empty');
+  assert.equal(new Set(groupIds).size,groupIds.length,'duplicate id in windows.settingGroups');
+  for(const s of debloatWin.settings) {
+    assert.ok(s.group,'windows setting has no group: '+s.id);
+    assert.ok(groupIds.includes(s.group),'windows setting '+s.id+' uses unknown group '+s.group);
+  }
+});

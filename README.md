@@ -8,7 +8,7 @@ A Windows and Linux development-machine toolkit for fresh installation, shared c
 
 ```
 What do you want to do?
-  1. Install    - choose browsers, then developer tools and shared cache
+  1. Install    - choose browsers and developer tools (all start ticked), then shared cache
   2. Debloat    - remove preinstalled junk apps, ads and tracking
   3. Update     - system, drivers and apps
   4. Clean - temp files, Recycle Bin, startup apps, idle project build folders, download caches
@@ -20,7 +20,7 @@ What do you want to do?
 
 **Linux:** run `bash linux/oneclick.sh` in a terminal and choose from the same menu.
 
-Each choice first shows a preview and then asks `Run it? Y/N` (Linux: `[y/N]`). Nothing changes until you answer Y. Install then asks which browsers to add (type the numbers, or press Enter for none). The window waits for a key before it closes.
+Each choice first shows a preview and then asks `Run it? Y/N` (Linux: `[y/N]`). Nothing changes until you answer Y. Install then asks which browsers to add (type the numbers, or press Enter for none). Next it lists the developer tools, all ticked, and you switch off the ones you don't want by typing their numbers. The window waits for a key before it closes.
 
 For scripts and scheduled runs, the command-line forms are:
 
@@ -115,12 +115,14 @@ Coverage depends on installed package managers and supported devices; independen
 
 The debloat operation removes preinstalled junk apps (Clipchamp, News, Solitaire, Skype and similar), preinstalled promo games and ads, and turns off ads, suggestions, tracking and background settings. Every item has one mark:
 
-- **Yes**: done by default.
-- **Ask**: Ask items are shown in one numbered list; type the numbers you want, A for all, or press Enter to keep everything.
+- **Yes**: starts ticked (done by default).
+- **Ask**: starts unticked (kept by default).
 - **No**: not done (too risky, not bloat, or cannot be done reliably).
 - **Never**: protected. The script refuses to touch it (Edge WebView2, Store, Calculator, Paint, Photos, GPU and PC-maker control software and similar).
 
-Preview with `windows\oneclick.bat debloat` or `bash linux/oneclick.sh debloat`. On Windows, applying creates a System Restore point (if System Protection is on), saves the old value of every setting it changes to `%LOCALAPPDATA%\OneClickKit\debloat-backup-<date>.json`, and writes a log next to it. To put the settings back, run `windows\debloat\debloat.bat /undo`; removed Store apps come back from the Microsoft Store. Linux runs the separate script `linux/debloat/debloat_linux.sh` (`--auto` keeps every Ask item, `--dry-run` changes nothing).
+The script lists every Yes and Ask item it finds in one numbered list. Type numbers to switch items on or off (for example `3 7 10-12`), `A` to switch all on, `N` to switch all off, or press Enter to go with the list as shown. Scripts and unattended runs (`-Auto` on Windows, `--auto` on Linux) use the starting ticks and ask nothing.
+
+Preview with `windows\oneclick.bat debloat` or `bash linux/oneclick.sh debloat`. On Windows, applying creates a System Restore point (if System Protection is on), saves the old value of every setting it changes to `%LOCALAPPDATA%\OneClickKit\debloat-backup-<date>.json`, and writes a log next to it. To put the settings back, run `windows\debloat\debloat.bat /undo`; removed Store apps come back from the Microsoft Store. Linux runs the separate script `linux/debloat/debloat_linux.sh` (`--auto` uses the starting ticks and asks nothing, `--dry-run` changes nothing).
 
 On Windows it also turns off the Retail Demo and Remote Registry services, offers to disable more services and old optional features (Remote Desktop, Fax, Recall, Media Player Legacy), and offers to turn off hibernation, delete Windows.old and turn reserved storage back on.
 
